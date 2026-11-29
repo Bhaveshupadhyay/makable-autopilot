@@ -56,14 +56,10 @@ Then, in this repo's settings (Secrets and variables, Actions), set what the top
 for H3 and OmniVoice, Google Cloud for the images, and the channel's YouTube sign-in.
 
 **YouTube.** `makable-shorts connect youtube` on your own machine, signed in as the channel, then put the
-`refresh_token` from `SHORTS_HOME/accounts/youtube.json` in `YOUTUBE_REFRESH_TOKEN`. Two things stop it running
-alone until they're done:
-
-- While your Google OAuth app is in **Testing**, its sign-in runs out every 7 days. Publish it (Google Auth
-  Platform, Audience). That needs a privacy-policy page at a real address.
-- YouTube keeps every video uploaded from an API project it hasn't **audited** private, even one scheduled to
-  publish. Apply for the audit (YouTube API Services, the audit and quota extension form). Until it passes, publish
-  each day's video by hand in YouTube Studio.
+`refresh_token` from `SHORTS_HOME/accounts/youtube.json` in `YOUTUBE_REFRESH_TOKEN`. While your Google OAuth app
+is in **Testing**, its sign-in runs out every 7 days, so publish it (Google Auth Platform, Audience). That needs a
+privacy-policy page at a real address. (No API audit is needed: since 2 November 2026, YouTube no longer keeps
+uploads from unaudited projects private.)
 
 **The Worker.** With a Cloudflare account:
 
