@@ -1,0 +1,72 @@
+# Checks the daily workflow's sign-ins without making or posting anything: Google Cloud (Workload Identity
+# Federation, then a call to Vertex AI) and YouTube (the refresh token, then the channel's name). It prints no key.
+# Run it from the Actions tab after changing any secret or variable.
+
+name: Check setup
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Google Cloud's sign-in
+        uses: google-github-actions/auth@v2
+        with:
+          project_id: ${{ vars.GOOGLE_CLOUD_PROJECT }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Vertex AI answers as the service account
+        env:
+          PROJECT: ${{ vars.GOOGLE_CLOUD_PROJECT }}
+        run: |
+          token="$(gcloud auth print-access-token)"
+          echo "::add-mask::$token"
+          code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
+            "https://aiplatform.googleapis.com/v1/projects/$PROJECT/locations/global/publishers/google/models/gemini-2.5-flash")"
+          echo "Vertex AI answered $code"
+          [ "$code" = "200" ]
+
+      - name: YouTube's sign-in, and whose channel it is
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: |
+          python3 - <<'EOF'
+          import json, os, urllib.parse, urllib.request
+          form = urllib.parse.urlencode({
+              "client_id": os.environ["YOUTUBE_CLIENT_ID"],
+              "client_secret": os.environ["YOUTUBE_CLIENT_SECRET"],
+              "refresh_token": os.environ["YOUTUBE_REFRESH_TOKEN"],
+              "grant_type": "refresh_token",
+          }).encode()
+          answer = json.load(urllib.request.urlopen("https://oauth2.googleapis.com/token", form))
+          print("YouTube scopes:", answer.get("scope", "?"))
+          ask = urllib.request.Request(
+              "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true",
+              headers={"Authorization": f"Bearer {answer['access_token']}"},
+          )
+          items = json.load(urllib.request.urlopen(ask)).get("items") or []
+          print("Channel:", items[0]["snippet"]["title"] if items else "none on this account")
+          assert items and "youtube.upload" in answer.get("scope", ""), "no channel, or no upload permission"
+          EOF
+
+      - name: The channel's repo can be read with its token
+        env:
+          GH_TOKEN: ${{ secrets.CHANNEL_REPO_TOKEN }}
+          CHANNEL_REPO: ${{ vars.CHANNEL_REPO }}
+        run: |
+          gh api "repos/$CHANNEL_REPO" --jq '"Channel repo: \(.full_name), can push: \(.permissions.push)"'
+          for file in voice.wav music.mp3; do
+            if gh api "repos/$CHANNEL_REPO/contents/$file" --silent 2>/dev/null; then echo "$file: there"; else echo "::warning::$file isn't in the channel's repo yet"; fi
+          done
