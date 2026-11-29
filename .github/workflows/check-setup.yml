@@ -31,8 +31,10 @@ jobs:
         run: |
           token="$(gcloud auth print-access-token)"
           echo "::add-mask::$token"
-          code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
-            "https://aiplatform.googleapis.com/v1/projects/$PROJECT/locations/global/publishers/google/models/gemini-2.5-flash")"
+          # countTokens on the image model the pipeline draws with: free, and it needs the same permission
+          code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $token" \
+            -H "Content-Type: application/json" -d '{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}' \
+            "https://aiplatform.googleapis.com/v1/projects/$PROJECT/locations/global/publishers/google/models/gemini-nano-banana-2.1:countTokens")"
           echo "Vertex AI answered $code"
           [ "$code" = "200" ]
 
