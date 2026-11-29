@@ -80,6 +80,8 @@ animates). Its steps are the same, with these differences:
 - **The story is given.** Don't look for a topic: today's version of the script is the narration. Split it into
   shots at its natural pauses, as make-animation's storyboard step says for a devotional Short, and check it with
   `check-script`. Name the run `.makable-shorts/runs/<today>-<slug>`.
+- **The title and description** are the script's `title` and `description`, word for word. make-animation says to
+  name the source in the description: on this channel, don't. The description is hashtags only.
 - **The characters.** A character already in `cast/` keeps its name, so `cast` uses its kept sheet. For a new one,
   pick the best take yourself, as make-animation's step 5 says.
 - **Every approval is yours** (make-animation's `--yes`). Look at every take and every still yourself, and redraw
@@ -102,7 +104,7 @@ video (`makable-shorts frames RUN final --every 2`). It passes only if all of th
 - **The sound:** the narration says the script word for word (compare `narration/` with the script), and the
   music is the channel's track.
 - **The video:** 45 to 75 seconds long, shot 1's first frame shows the premise, and `metadata.json` has the title
-  and the description (with the source line).
+  and the description, exactly as the script gives them. The description is hashtags only: no source, no sentence.
 
 A shot that fails: redo it, up to 3 times, with the fixes make-animation's references give ("Only … moves",
 "stays exactly as drawn", a slow camera push-in, an `end_still`), while the budget holds. If a shot still fails,
