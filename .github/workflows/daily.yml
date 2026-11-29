@@ -197,6 +197,7 @@ jobs:
         env:
           RUN: ${{ steps.verdict.outputs.run }}
           NAME: ${{ steps.verdict.outputs.name }}
+          PASSED: ${{ steps.verdict.outputs.upload }}
         run: |
           [ -d "$RUN" ] || exit 0
           kept="runs/$NAME"
@@ -207,7 +208,9 @@ jobs:
           (cd "$RUN" && find . -type f \( -name '*.json' -o -name '*.md' -o -name '*.txt' \) \
             -not -path './footage/*' -not -path './animations/*' -print0) |
             while IFS= read -r -d '' file; do mkdir -p "$kept/$(dirname "$file")"; cp "$RUN/$file" "$kept/$file"; done
-          # New characters, for the next videos: a chosen sheet is cast/<name>.png, its takes cast/<name>-take-N.png
+          # New characters, for the next videos, from a video that passed: a chosen sheet is cast/<name>.png, its
+          # takes cast/<name>-take-N.png
+          [ "$PASSED" = "true" ] || exit 0
           for sheet in "$RUN"/cast/*.png; do
             name="$(basename "$sheet")"
             case "$name" in *-take-*) continue ;; esac
