@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "makable-autopilot-trigger",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false, // started by its cron alone, never by a visit
+  "observability": { "enabled": true },
+  "triggers": {
+    // Cron Triggers are in UTC: 00:30 UTC is 06:00 in India
+    "crons": ["30 0 * * *"]
+  },
+  "vars": {
+    "REPO": "Bhaveshupadhyay/makable-autopilot",
+    "WORKFLOW": "daily.yml",
+    "REF": "main"
+  }
+  // GITHUB_TOKEN is a secret: npx wrangler secret put GITHUB_TOKEN
+}

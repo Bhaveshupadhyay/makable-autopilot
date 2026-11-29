@@ -1,0 +1,10 @@
+{
+  "name": "makable-autopilot",
+  "version": "0.1.0",
+  "description": "Runs a Shorts channel on its own: each day it learns from the channel's YouTube numbers, takes the next script from the channel's bank, improves it with the lessons, makes the video with the makable-shorts plugin, checks it, and schedules it.",
+  "author": {
+    "name": "Bhaveshupadhyay",
+    "url": "https://github.com/Bhaveshupadhyay"
+  },
+  "repository": "https://github.com/Bhaveshupadhyay/makable-autopilot"
+}

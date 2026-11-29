@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""The channel's bank of scripts: which one is next, which are used, and how each kind did.
+
+The bank is scripts/index.json in the channel's repo (the working directory, or --channel):
+
+    {"scripts": [{"id": 1, "slug": "ganesh-shani-nazar", "file": "scripts/001-ganesh-shani-nazar.md",
+                  "tags": {"deity": "ganesha", "kind": "curse", "hook": "H1", "ending": "comment"},
+                  "status": "unused", "attempts": 0, "run": null, "youtube": null, "notes": []}, ...]}
+
+    bank next                       claims the lowest unused script (in-progress), and prints it as JSON
+    bank done ID --run NAME [--youtube VIDEO_ID]   it's made (and uploaded)
+    bank release ID --reason TEXT   it couldn't be made today: unused again, or skipped after its second try
+    bank abandon --reason TEXT      gives back every script left in-progress (a run that died before its verdict)
+    bank status                     how many of each status, and what's next
+    bank tally                      each tag's videos and their median numbers, from runs/*/insights/youtube.json
+
+Standard library only, so it runs before anything is installed.
+"""
+
+import argparse
+import json
+import os
+import statistics
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+INDEX = Path("scripts/index.json")
+STATUSES = ("unused", "in-progress", "used", "skipped")
+TRIES = 2  # a script that fails this many days is skipped
+NUMBERS = ("views", "engaged", "watched_share", "comments", "subscribers")  # insights' summary, for the tally
+
+
+def load(channel: Path) -> dict:
+    return json.loads((channel / INDEX).read_text())
+
+
+def save(channel: Path, bank: dict) -> None:
+    file = channel / INDEX
+    part = file.with_name(f".{file.name}.part")
+    part.write_text(json.dumps(bank, indent=1, ensure_ascii=False) + "\n")
+    os.replace(part, file)
+
+
+def find(bank: dict, number: int) -> dict:
+    for script in bank["scripts"]:
+        if script["id"] == number:
+            return script
+    raise SystemExit(f"bank: there's no script {number}")
+
+
+def now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def claim(channel: Path) -> dict | None:
+    """The next script, marked in-progress. One left in-progress (a run that died) is taken again first."""
+    bank = load(channel)
+    waiting = [s for s in bank["scripts"] if s["status"] == "in-progress"]
+    waiting += [s for s in bank["scripts"] if s["status"] == "unused"]
+    if not waiting:
+        return None
+    script = min(waiting, key=lambda s: (s["status"] != "in-progress", s["id"]))
+    script["status"] = "in-progress"
+    script["claimed"] = now()
+    save(channel, bank)
+    return script
+
+
+def done(channel: Path, number: int, run: str, youtube: str | None) -> dict:
+    bank = load(channel)
+    script = find(bank, number)
+    script.update(status="used", run=run, youtube=youtube, made=now())
+    save(channel, bank)
+    return script
+
+
+def release(channel: Path, number: int, reason: str) -> dict:
+    bank = load(channel)
+    script = find(bank, number)
+    script["attempts"] = script.get("attempts", 0) + 1
+    script.setdefault("notes", []).append(f"{now()[:10]}: {reason}")
+    script["status"] = "skipped" if script["attempts"] >= TRIES else "unused"
+    save(channel, bank)
+    return script
+
+
+def abandon(channel: Path, reason: str) -> list[dict]:
+    claimed = [s["id"] for s in load(channel)["scripts"] if s["status"] == "in-progress"]
+    return [release(channel, number, reason) for number in claimed]
+
+
+def summary(channel: Path, run: str | None) -> dict | None:
+    """A run's YouTube numbers, as `makable-shorts insights` kept them in runs/<run>/insights/youtube.json."""
+    file = channel / "runs" / str(run) / "insights" / "youtube.json"
+    if not run or not file.exists():
+        return None
+    return json.loads(file.read_text()).get("summary") or None
+
+
+def tally(channel: Path) -> str:
+    """For each tag's value, how many videos have numbers, and their medians: which hooks, deities, kinds of story and
+    endings do better."""
+    bank = load(channel)
+    rows: dict[tuple[str, str], list[dict]] = {}
+    for script in bank["scripts"]:
+        numbers = summary(channel, script.get("run")) if script["status"] == "used" else None
+        if numbers:
+            for tag, value in script.get("tags", {}).items():
+                rows.setdefault((tag, str(value)), []).append(numbers)
+    if not rows:
+        return "No video has its numbers yet."
+    lines = ["| tag | value | videos | " + " | ".join(NUMBERS) + " |", "|---" * (3 + len(NUMBERS)) + "|"]
+    for (tag, value), found in sorted(rows.items()):
+        cells = []
+        for name in NUMBERS:
+            values = [n[name] for n in found if n.get(name) is not None]
+            median = statistics.median(values) if values else None
+            cells.append("" if median is None else f"{median:.0f}" if name == "views" else f"{median:.2f}")
+        lines.append(f"| {tag} | {value} | {len(found)} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+def status(channel: Path) -> str:
+    bank = load(channel)
+    counts = {name: sum(s["status"] == name for s in bank["scripts"]) for name in STATUSES}
+    upcoming = [s for s in bank["scripts"] if s["status"] in ("in-progress", "unused")]
+    nxt = min(upcoming, key=lambda s: (s["status"] != "in-progress", s["id"]), default=None)
+    said = ", ".join(f"{count} {name}" for name, count in counts.items())
+    return said + (f". Next: {nxt['id']} {nxt['slug']}" if nxt else ". The bank is used up.")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="bank", description=__doc__.split("\n")[0])
+    parser.add_argument("--channel", type=Path, default=Path.cwd(), help="the channel's repo (here)")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("next")
+    made = commands.add_parser("done")
+    made.add_argument("id", type=int)
+    made.add_argument("--run", required=True)
+    made.add_argument("--youtube")
+    back = commands.add_parser("release")
+    back.add_argument("id", type=int)
+    back.add_argument("--reason", required=True)
+    commands.add_parser("abandon").add_argument("--reason", required=True)
+    commands.add_parser("status")
+    commands.add_parser("tally")
+    args = parser.parse_args()
+    if args.command == "next":
+        script = claim(args.channel)
+        if script is None:
+            sys.exit("bank: every script is used or skipped: write more")
+        print(json.dumps(script, ensure_ascii=False))
+    elif args.command == "done":
+        print(json.dumps(done(args.channel, args.id, args.run, args.youtube), ensure_ascii=False))
+    elif args.command == "release":
+        print(json.dumps(release(args.channel, args.id, args.reason), ensure_ascii=False))
+    elif args.command == "abandon":
+        for script in abandon(args.channel, args.reason):
+            print(json.dumps(script, ensure_ascii=False))
+    elif args.command == "status":
+        print(status(args.channel))
+    else:
+        print(tally(args.channel))
+
+
+if __name__ == "__main__":
+    main()

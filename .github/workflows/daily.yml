@@ -1,0 +1,271 @@
+# The channel's daily run. The Cloudflare Worker in worker/ starts it every morning, on time (GitHub's own cron
+# can be an hour late, or skip a day). Or start it by hand: Actions, Daily Short, Run workflow.
+#
+# It checks out the channel's private repo (CHANNEL_REPO) as the working directory, fetches the numbers of every
+# video it posted, and has Claude Code run the autopilot skill: learn from the numbers, take the next script from
+# the bank, improve it, make the video with the makable-shorts plugin, and check it. Claude only writes a verdict.
+# This workflow uploads the video, scheduled for PUBLISH_AT, and only if the verdict says it passed.
+#
+# Repository variables (Settings, Secrets and variables, Actions):
+#   CHANNEL_REPO               the channel's private repo, owner/name
+#   PUBLISH_AT, TIMEZONE       when YouTube makes the video public: 20:00, Asia/Kolkata by default
+#   BUDGET                     dollars a day for images and animation: 5 by default
+#   PAUSED                     true: do nothing (a kill switch)
+#   GOOGLE_CLOUD_PROJECT, GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT   Google Cloud, for the images (Nano
+#                              Banana on Vertex), signed in with Workload Identity Federation, with no key file
+#   MAKABLE_SHORTS_REF         the plugin's branch or tag: main by default
+#
+# Repository secrets:
+#   CLAUDE_CODE_OAUTH_TOKEN    claude setup-token (your Claude subscription)
+#   CHANNEL_REPO_TOKEN         a fine-grained token with Contents: read and write on CHANNEL_REPO, and nothing else
+#   VIDEO_API_URL, VIDEO_API_KEY            H3 on Modal, to animate
+#   SHORTS_SPEECH_URL, SHORTS_SPEECH_KEY    OmniVoice on Modal, to narrate (makable-shorts deploy-voice)
+#   YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN   the channel's YouTube sign-in, with uploads
+#                              (connect youtube, then the refresh_token in SHORTS_HOME/accounts/youtube.json)
+#   NTFY_TOPIC                 (optional) an ntfy.sh topic to tell you how each day went: keep it unguessable
+#   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET   (optional) Cloudflare R2, to keep each
+#                              day's video and stills: without them they're kept as the run's artifact for 14 days
+#
+# The repo is public, so its logs are too: Claude's conversation isn't shown in them, and what Claude writes goes
+# to the channel's private repo.
+
+name: Daily Short
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: "Upload the video if it passes"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write  # Workload Identity Federation, for Google Cloud
+
+concurrency:
+  group: daily-short  # one at a time: they'd claim the same script
+  cancel-in-progress: false
+
+jobs:
+  short:
+    if: vars.PAUSED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      VIDEO_API_URL: ${{ secrets.VIDEO_API_URL }}
+      VIDEO_API_KEY: ${{ secrets.VIDEO_API_KEY }}
+      SHORTS_SPEECH_URL: ${{ secrets.SHORTS_SPEECH_URL }}
+      SHORTS_SPEECH_KEY: ${{ secrets.SHORTS_SPEECH_KEY }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      MAKABLE_SHORTS_REF: ${{ vars.MAKABLE_SHORTS_REF || 'main' }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}  # here, so steps can ask whether it's set
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      VERDICT: .makable-shorts/autopilot.json
+    steps:
+      - name: The channel's repo, as the working directory
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ vars.CHANNEL_REPO }}
+          token: ${{ secrets.CHANNEL_REPO_TOKEN }}
+
+      - name: This repo, beside it
+        uses: actions/checkout@v7
+        with:
+          path: .autopilot
+
+      - name: Check the channel has what a video needs
+        run: |
+          for file in channel.md scripts/index.json voice.wav music.mp3; do
+            if [ ! -s "$file" ]; then
+              echo "::error::The channel's repo has no $file: see the README's Setting up a channel"
+              exit 1
+            fi
+          done
+          python3 .autopilot/bin/bank status
+          # What this run adds that isn't the channel's: never committed
+          printf '.autopilot/\n.makable-shorts/runs/\n.makable-shorts/autopilot.json\n' >> .git/info/exclude
+
+      - name: Google Cloud's sign-in, for the images
+        uses: google-github-actions/auth@v2
+        with:
+          project_id: ${{ vars.GOOGLE_CLOUD_PROJECT }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Keep the sign-in out of the working directory
+        if: env.GOOGLE_APPLICATION_CREDENTIALS != ''
+        run: |
+          moved="$RUNNER_TEMP/$(basename "$GOOGLE_APPLICATION_CREDENTIALS")"
+          mv "$GOOGLE_APPLICATION_CREDENTIALS" "$moved"
+          for name in GOOGLE_APPLICATION_CREDENTIALS CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE GOOGLE_GHA_CREDS_PATH; do
+            echo "$name=$moved" >> "$GITHUB_ENV"
+          done
+
+      - uses: astral-sh/setup-uv@v10
+
+      - name: The makable-shorts plugin, and the channel's voice, music, choices, characters and lessons
+        run: |
+          git clone -q --depth 1 --branch "$MAKABLE_SHORTS_REF" https://github.com/Bhaveshupadhyay/makable-ai-video "$RUNNER_TEMP/makable-shorts"
+          echo "$RUNNER_TEMP/makable-shorts/bin" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/makable-shorts/bin:$PATH"
+          export SHORTS_HOME="$RUNNER_TEMP/shorts-home"
+          echo "SHORTS_HOME=$SHORTS_HOME" >> "$GITHUB_ENV"
+          makable-shorts me --voice voice.wav --music music.mp3 --narrator modal \
+            --image-model gemini-nano-banana-2.1 --animator h3
+          for sheet in cast/*.png; do
+            [ -e "$sheet" ] && makable-shorts me --character "$(basename "$sheet" .png)=$sheet"
+          done
+          mkdir -p .makable-shorts
+          touch .makable-shorts/lessons.md
+          cp .makable-shorts/lessons.md "$SHORTS_HOME/lessons.md"
+          rm -f "$VERDICT"
+
+      - name: The numbers of every video posted
+        continue-on-error: true  # YouTube's numbers are a day or two behind: a new video has none yet
+        run: |
+          for posted in runs/*/posted.json; do
+            [ -e "$posted" ] || continue
+            makable-shorts insights "$(dirname "$posted")" --days 60 > /dev/null || echo "::warning::No numbers yet for $(dirname "$posted")"
+          done
+
+      - name: Claude Code runs the autopilot skill
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: Run the autopilot skill. --budget ${{ vars.BUDGET || '5' }}
+          show_full_output: false  # a public repo's logs are public
+          claude_args: >-
+            --plugin-dir ${{ runner.temp }}/makable-shorts
+            --plugin-dir ${{ github.workspace }}/.autopilot
+            --allowedTools "Read,Write,Edit,Glob,Grep,Skill,WebSearch,WebFetch,Bash(makable-shorts:*),Bash(ffprobe:*),Bash(ls:*),Bash(python3 .autopilot/bin/bank:*)"
+          settings: '{"env": {"BASH_DEFAULT_TIMEOUT_MS": "1800000", "BASH_MAX_TIMEOUT_MS": "1800000"}}'
+
+      - name: Read the verdict
+        id: verdict
+        if: always()
+        run: |
+          if [ ! -s "$VERDICT" ]; then
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+            echo "::error::Claude wrote no verdict: nothing is uploaded"
+            exit 0
+          fi
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import json, os
+          verdict = json.load(open(os.environ["VERDICT"]))
+          print(f"upload={'true' if verdict.get('upload') is True else 'false'}")
+          print(f"script={int(verdict['script'])}" if verdict.get("script") else "script=")
+          print(f"run={verdict.get('run', '')}")
+          print(f"name={os.path.basename(verdict.get('run', '').rstrip('/'))}")
+          EOF
+
+      - name: Upload it to YouTube, public at the time set
+        id: upload
+        if: steps.verdict.outputs.upload == 'true' && inputs.upload != false
+        env:
+          RUN: ${{ steps.verdict.outputs.run }}
+        run: |
+          makable-shorts upload "$RUN" --at "${{ vars.PUBLISH_AT || '20:00' }}" --timezone "${{ vars.TIMEZONE || 'Asia/Kolkata' }}"
+          echo "video=$(python3 -c "import json; print(json.load(open('$RUN/posted.json'))['youtube']['id'])")" >> "$GITHUB_OUTPUT"
+
+      - name: Mark the script in the bank
+        if: always()
+        env:
+          SCRIPT: ${{ steps.verdict.outputs.script }}
+          NAME: ${{ steps.verdict.outputs.name }}
+          PASSED: ${{ steps.verdict.outputs.upload }}
+          UPLOADED: ${{ steps.upload.outcome }}
+          ASKED: ${{ inputs.upload }}
+        run: |
+          bank() { python3 .autopilot/bin/bank "$@"; }
+          if [ -z "$SCRIPT" ]; then  # no verdict: give back whatever it claimed
+            bank abandon --reason "the run failed before its verdict"
+          elif [ "$UPLOADED" = "success" ]; then
+            bank "done" "$SCRIPT" --run "$NAME" --youtube "${{ steps.upload.outputs.video }}"
+          elif [ "$PASSED" = "true" ] && [ "$ASKED" = "false" ]; then
+            bank "done" "$SCRIPT" --run "$NAME"  # made, and not uploaded, as asked
+          elif [ "$PASSED" = "true" ]; then
+            bank release "$SCRIPT" --reason "it passed, and the upload failed"
+          else
+            bank release "$SCRIPT" --reason "$(python3 -c "import json, os; print(json.load(open(os.environ['VERDICT'])).get('reason') or 'it failed')")"
+          fi
+
+      - name: Keep the run's text in the channel's repo
+        if: always() && steps.verdict.outputs.run != ''
+        env:
+          RUN: ${{ steps.verdict.outputs.run }}
+          NAME: ${{ steps.verdict.outputs.name }}
+        run: |
+          [ -d "$RUN" ] || exit 0
+          kept="runs/$NAME"
+          mkdir -p "$kept"
+          # Its own .gitignore, before anything runs in it: a run folder's own ignores everything
+          printf '*.mp4\n*.wav\n*.mp3\n*.png\n*.jpg\n*.webp\n' > "$kept/.gitignore"
+          cp "$VERDICT" "$kept/autopilot.json" 2>/dev/null || true
+          (cd "$RUN" && find . -type f \( -name '*.json' -o -name '*.md' -o -name '*.txt' \) \
+            -not -path './footage/*' -not -path './animations/*' -print0) |
+            while IFS= read -r -d '' file; do mkdir -p "$kept/$(dirname "$file")"; cp "$RUN/$file" "$kept/$file"; done
+          # New characters, for the next videos: a chosen sheet is cast/<name>.png, its takes cast/<name>-take-N.png
+          for sheet in "$RUN"/cast/*.png; do
+            name="$(basename "$sheet")"
+            case "$name" in *-take-*) continue ;; esac
+            [ -e "cast/$name" ] || { mkdir -p cast; cp "$sheet" "cast/$name"; }
+          done
+
+      - name: Keep the video and stills in R2
+        if: always() && steps.verdict.outputs.run != '' && env.R2_BUCKET != ''
+        env:
+          RUN: ${{ steps.verdict.outputs.run }}
+          NAME: ${{ steps.verdict.outputs.name }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          endpoint="https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com"
+          aws s3 sync "$RUN" "s3://$R2_BUCKET/runs/$NAME" --endpoint-url "$endpoint" --only-show-errors \
+            --exclude '*' --include 'final.mp4' --include 'stills/*' --include 'cast/*' --include 'narration/*'
+
+      - name: Or keep them with this run, for 14 days
+        if: always() && steps.verdict.outputs.run != '' && env.R2_BUCKET == ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: video
+          retention-days: 14
+          if-no-files-found: ignore
+          include-hidden-files: true
+          path: |
+            ${{ steps.verdict.outputs.run }}/final.mp4
+            ${{ steps.verdict.outputs.run }}/stills/sheet.png
+
+      - name: Commit and push the channel's repo
+        if: always()
+        run: |
+          git config user.name "makable-autopilot"
+          git config user.email "makable-autopilot@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -qm "Daily run $(date -u +%F): $(python3 .autopilot/bin/bank status)"
+          for _ in 1 2 3; do git pull -q --rebase && git push -q && exit 0; sleep 5; done
+          exit 1
+
+      - name: Tell you how it went
+        if: always() && env.NTFY_TOPIC != ''
+        env:
+          VIDEO: ${{ steps.upload.outputs.video }}
+          RUN_LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          message="$(python3 - <<'EOF'
+          import json, os
+          try:
+              v = json.load(open(os.environ["VERDICT"]))
+          except (OSError, ValueError):
+              print("No video today: the run failed before its verdict. See the run's log.")
+              raise SystemExit
+          video = os.environ.get("VIDEO")
+          head = f"Scheduled: https://youtube.com/shorts/{video}" if video else f"Not posted: {v.get('reason', '?')}"
+          print(f"{head}\n{v.get('title', '')}\n{v.get('report', '')}\nCost ${v.get('cost', '?')}")
+          EOF
+          )"
+          curl -fsS -H "Title: Daily Short" -H "Click: $RUN_LINK" --data-binary "$message" "https://ntfy.sh/$NTFY_TOPIC" > /dev/null
