@@ -72,3 +72,14 @@ jobs:
           for file in music.mp3; do
             if gh api "repos/$CHANNEL_REPO/contents/$file" --silent 2>/dev/null; then echo "$file: there"; else echo "::warning::$file isn't in the channel's repo yet"; fi
           done
+
+      - name: Claude answers on the subscription
+        if: always()
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || { echo "::error::CLAUDE_CODE_OAUTH_TOKEN isn't set"; exit 1; }
+          curl -fsSL https://claude.ai/install.sh | bash > /dev/null
+          cd "$(mktemp -d)"
+          "$HOME/.local/bin/claude" -p "Reply with the word ok." --output-format json > answer.json || true
+          python3 -c "import json; a = json.load(open('answer.json')); print('Claude:', a.get('result')); raise SystemExit(a.get('is_error'))"
