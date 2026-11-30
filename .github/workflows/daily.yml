@@ -19,7 +19,6 @@
 #   CLAUDE_CODE_OAUTH_TOKEN    claude setup-token (your Claude subscription)
 #   CHANNEL_REPO_TOKEN         a fine-grained token with Contents: read and write on CHANNEL_REPO, and nothing else
 #   VIDEO_API_URL, VIDEO_API_KEY            H3 on Modal, to animate
-#   SHORTS_SPEECH_URL, SHORTS_SPEECH_KEY    OmniVoice on Modal, to narrate (makable-shorts deploy-voice)
 #   YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN   the channel's YouTube sign-in, with uploads
 #                              (connect youtube, then the refresh_token in SHORTS_HOME/accounts/youtube.json)
 #   NTFY_TOPIC                 (optional) an ntfy.sh topic to tell you how each day went: keep it unguessable
@@ -55,8 +54,6 @@ jobs:
     env:
       VIDEO_API_URL: ${{ secrets.VIDEO_API_URL }}
       VIDEO_API_KEY: ${{ secrets.VIDEO_API_KEY }}
-      SHORTS_SPEECH_URL: ${{ secrets.SHORTS_SPEECH_URL }}
-      SHORTS_SPEECH_KEY: ${{ secrets.SHORTS_SPEECH_KEY }}
       YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
       YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
       YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
@@ -78,7 +75,7 @@ jobs:
 
       - name: Check the channel has what a video needs
         run: |
-          for file in channel.md scripts/index.json voice.wav music.mp3; do
+          for file in channel.md scripts/index.json music.mp3; do
             if [ ! -s "$file" ]; then
               echo "::error::The channel's repo has no $file: see the README's Setting up a channel"
               exit 1
@@ -88,7 +85,7 @@ jobs:
           # What this run adds that isn't the channel's: never committed
           printf '.autopilot/\n.makable-shorts/runs/\n.makable-shorts/autopilot.json\n' >> .git/info/exclude
 
-      - name: Google Cloud's sign-in, for the images
+      - name: Google Cloud's sign-in, for the images and the narration
         uses: google-github-actions/auth@v2
         with:
           project_id: ${{ vars.GOOGLE_CLOUD_PROJECT }}
@@ -106,14 +103,14 @@ jobs:
 
       - uses: astral-sh/setup-uv@v10.4.0  # it has no v10 tag
 
-      - name: The makable-shorts plugin, and the channel's voice, music, choices, characters and lessons
+      - name: The makable-shorts plugin, and the channel's music, choices, characters and lessons
         run: |
           git clone -q --depth 1 --branch "$MAKABLE_SHORTS_REF" https://github.com/Bhaveshupadhyay/makable-ai-video "$RUNNER_TEMP/makable-shorts"
           echo "$RUNNER_TEMP/makable-shorts/bin" >> "$GITHUB_PATH"
           export PATH="$RUNNER_TEMP/makable-shorts/bin:$PATH"
           export SHORTS_HOME="$RUNNER_TEMP/shorts-home"
           echo "SHORTS_HOME=$SHORTS_HOME" >> "$GITHUB_ENV"
-          makable-shorts me --voice voice.wav --music music.mp3 --narrator modal \
+          makable-shorts me --music music.mp3 --narrator gemini --gemini-voice hi-in-tutor-11 \
             --image-model gemini-nano-banana-2.1 --animator h3
           for sheet in cast/*.png; do
             [ -e "$sheet" ] && makable-shorts me --character "$(basename "$sheet" .png)=$sheet"
@@ -121,6 +118,7 @@ jobs:
           mkdir -p .makable-shorts
           touch .makable-shorts/lessons.md
           cp .makable-shorts/lessons.md "$SHORTS_HOME/lessons.md"
+          if [ -d sounds ]; then cp -R sounds "$SHORTS_HOME/sounds"; fi
           rm -f "$VERDICT"
 
       - name: The numbers of every video posted
@@ -135,6 +133,7 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}  # read-only here, and needs no Claude GitHub App
           prompt: Run the autopilot skill. --budget ${{ vars.BUDGET || '5' }}
           show_full_output: false  # a public repo's logs are public
           claude_args: >-
@@ -244,13 +243,23 @@ jobs:
 
       - name: Commit and push the channel's repo
         if: always()
+        env:
+          TOKEN: ${{ secrets.CHANNEL_REPO_TOKEN }}
+          CHANNEL_REPO: ${{ vars.CHANNEL_REPO }}
         run: |
+          # claude-code-action points origin at this public repo and drops the checkout's sign-in: put both back
+          git remote set-url origin "https://github.com/$CHANNEL_REPO.git"
+          basic="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          echo "::add-mask::$basic"
+          export GIT_CONFIG_COUNT=2  # the empty header clears any the checkout left, so only one is sent
+          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0=
+          export GIT_CONFIG_KEY_1=http.https://github.com/.extraheader GIT_CONFIG_VALUE_1="AUTHORIZATION: basic $basic"
           git config user.name "makable-autopilot"
           git config user.email "makable-autopilot@users.noreply.github.com"
           git add -A
           git diff --cached --quiet && exit 0
           git commit -qm "Daily run $(date -u +%F): $(python3 .autopilot/bin/bank status)"
-          for _ in 1 2 3; do git pull -q --rebase && git push -q && exit 0; sleep 5; done
+          for _ in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; git rebase --abort 2>/dev/null || true; sleep 5; done
           exit 1
 
       - name: Tell you how it went
