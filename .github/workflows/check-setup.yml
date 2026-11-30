@@ -81,5 +81,5 @@ jobs:
           [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || { echo "::error::CLAUDE_CODE_OAUTH_TOKEN isn't set"; exit 1; }
           curl -fsSL https://claude.ai/install.sh | bash > /dev/null
           cd "$(mktemp -d)"
-          "$HOME/.local/bin/claude" -p "Reply with the word ok." --output-format json > answer.json || true
+          "$HOME/.local/bin/claude" -p "Reply with the word ok." --model claude-opus-5-5 --effort medium --output-format json > answer.json || true
           python3 -c "import json; a = json.load(open('answer.json')); print('Claude:', a.get('result')); raise SystemExit(a.get('is_error'))"
