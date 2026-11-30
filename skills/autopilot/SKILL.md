@@ -104,6 +104,9 @@ video (`makable-shorts frames RUN final --every 2`). It passes only if all of th
 - **The style** stays the same in every shot. No text, logo or watermark in any picture.
 - **No AI mistakes:** no stray floating objects (balls, leaves, bubbles, blobs), no faces on objects, no melted or
   extra hands, nothing appearing from nowhere.
+- **The sun and the moon** look like themselves: one sun in the frame, bright and golden, with no craters or markings.
+- **In time:** each line's `start` and `end` in `metadata.json` leave it at most about 4 words a second, and its words
+  go with its shot.
 - **Respect:** nothing graphic or gory (show a wound or a death with light, a cut-away or a reaction, never
   blood), no deity shown mocked, undressed or in a pose devotees would find wrong.
 - **The sound:** the narration says the script word for word (compare `narration/` with the script), and the
