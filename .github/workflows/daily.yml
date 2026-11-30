@@ -120,6 +120,8 @@ jobs:
           cp .makable-shorts/lessons.md "$SHORTS_HOME/lessons.md"
           if [ -d sounds ]; then cp -R sounds "$SHORTS_HOME/sounds"; fi
           rm -f "$VERDICT"
+          # The autopilot skill, as one of the user's: claude-code-action keeps only one --plugin-dir
+          mkdir -p ~/.claude/skills && cp -R .autopilot/skills/autopilot ~/.claude/skills/
 
       - name: The numbers of every video posted
         continue-on-error: true  # YouTube's numbers are a day or two behind: a new video has none yet
@@ -138,7 +140,6 @@ jobs:
           show_full_output: false  # a public repo's logs are public
           claude_args: >-
             --plugin-dir ${{ runner.temp }}/makable-shorts
-            --plugin-dir ${{ github.workspace }}/.autopilot
             --allowedTools "Read,Write,Edit,Glob,Grep,Skill,WebSearch,WebFetch,Bash(makable-shorts:*),Bash(ffprobe:*),Bash(ls:*),Bash(python3 .autopilot/bin/bank:*)"
           settings: '{"env": {"BASH_DEFAULT_TIMEOUT_MS": "1800000", "BASH_MAX_TIMEOUT_MS": "1800000"}}'
 
