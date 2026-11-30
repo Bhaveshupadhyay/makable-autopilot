@@ -22,7 +22,7 @@ Cloudflare cron 06:00 ─► Daily Short workflow (this repo, public)
                            ├─ checks out the channel (private): scripts/, lessons, cast/, music, runs/
                            ├─ makable-shorts insights: the numbers of every posted video
                            ├─ Claude Code + autopilot skill ─► .makable-shorts/autopilot.json (the verdict)
-                           ├─ makable-shorts upload --at 20:00 (only if it passed)
+                           ├─ makable-shorts upload --at the next day, 20:00 (only if it passed)
                            └─ commits the run back to the channel, media to R2, ntfy message
 ```
 

@@ -8,7 +8,7 @@
 #
 # Repository variables (Settings, Secrets and variables, Actions):
 #   CHANNEL_REPO               the channel's private repo, owner/name
-#   PUBLISH_AT, TIMEZONE       when YouTube makes the video public: 20:00, Asia/Kolkata by default
+#   PUBLISH_AT, TIMEZONE       when YouTube makes the video public, the day after the run: 20:00, Asia/Kolkata by default
 #   BUDGET                     dollars a day for images and animation: 5 by default
 #   PAUSED                     true: do nothing (a kill switch), except a run with upload off
 #   GOOGLE_CLOUD_PROJECT, GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT   Google Cloud, for the images (Nano
@@ -72,6 +72,9 @@ jobs:
         uses: actions/checkout@v7
         with:
           path: .autopilot
+
+      - name: The day it's public, the day after this run starts (it may end past midnight)
+        run: echo "PUBLISH_DAY=$(TZ="${{ vars.TIMEZONE || 'Asia/Kolkata' }}" date -d tomorrow +%F)" >> "$GITHUB_ENV"
 
       - name: Check the channel has what a video needs
         run: |
@@ -170,7 +173,7 @@ jobs:
         env:
           RUN: ${{ steps.verdict.outputs.run }}
         run: |
-          makable-shorts upload "$RUN" --at "${{ vars.PUBLISH_AT || '20:00' }}" --timezone "${{ vars.TIMEZONE || 'Asia/Kolkata' }}"
+          makable-shorts upload "$RUN" --at "$PUBLISH_DAY ${{ vars.PUBLISH_AT || '20:00' }}" --timezone "${{ vars.TIMEZONE || 'Asia/Kolkata' }}"
           echo "video=$(python3 -c "import json; print(json.load(open('$RUN/posted.json'))['youtube']['id'])")" >> "$GITHUB_OUTPUT"
 
       - name: Mark the script in the bank
