@@ -104,7 +104,7 @@ jobs:
             echo "$name=$moved" >> "$GITHUB_ENV"
           done
 
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.0  # it has no v10 tag
 
       - name: The makable-shorts plugin, and the channel's voice, music, choices, characters and lessons
         run: |
