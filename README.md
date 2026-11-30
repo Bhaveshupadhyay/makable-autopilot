@@ -19,7 +19,7 @@ Runs a YouTube Shorts channel on its own, one video a day, with nobody approving
 
 ```
 Cloudflare cron 06:00 ─► Daily Short workflow (this repo, public)
-                           ├─ checks out the channel (private): scripts/, lessons, cast/, voice, music, runs/
+                           ├─ checks out the channel (private): scripts/, lessons, cast/, music, runs/
                            ├─ makable-shorts insights: the numbers of every posted video
                            ├─ Claude Code + autopilot skill ─► .makable-shorts/autopilot.json (the verdict)
                            ├─ makable-shorts upload --at 20:00 (only if it passed)
@@ -47,13 +47,13 @@ scripts/index.json           the bank, and scripts/NNN-<slug>.md, one per script
 .makable-shorts/lessons.md   what the numbers taught (it can start empty)
 history.md                   one line a day (it can start empty)
 cast/<name>.png              character sheets to reuse (optional)
-voice.wav                    the narrator's voice sample, which OmniVoice clones
 music.mp3                    the channel's music, with no YouTube Content ID
+sounds/                      the sound library: sounds.json and its files (optional)
 ```
 
 Then, in this repo's settings (Secrets and variables, Actions), set what the top of
 `.github/workflows/daily.yml` lists: the channel's repo and a token for it, the Claude Code token, the Modal keys
-for H3 and OmniVoice, Google Cloud for the images, and the channel's YouTube sign-in.
+for H3, Google Cloud for the images and Gemini's narration, and the channel's YouTube sign-in.
 
 **YouTube.** `makable-shorts connect youtube` on your own machine, signed in as the channel, then put the
 `refresh_token` from `SHORTS_HOME/accounts/youtube.json` in `YOUTUBE_REFRESH_TOKEN`. While your Google OAuth app
@@ -75,8 +75,8 @@ Its cron is in `wrangler.jsonc` (in UTC: `30 0 * * *` is 06:00 in India). Set th
 
 ## What it costs
 
-About $3 a video at 480p: about $1.40 of images (Nano Banana 2.1), $1.50 of H3 on Modal, and a few cents of
-OmniVoice. It drops to about $2.20 once the characters are reused. Claude Code runs on your subscription. The
+About $3 a video at 480p: about $1.40 of images (Nano Banana 2.1), $1.50 of H3 on Modal, and Gemini's
+narration. It drops to about $2.20 once the characters are reused. Claude Code runs on your subscription. The
 `BUDGET` variable (5 dollars) caps a day.
 
 ## Tests

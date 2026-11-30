@@ -69,6 +69,6 @@ jobs:
           CHANNEL_REPO: ${{ vars.CHANNEL_REPO }}
         run: |
           gh api "repos/$CHANNEL_REPO" --jq '"Channel repo: \(.full_name), can push: \(.permissions.push)"'
-          for file in voice.wav music.mp3; do
+          for file in music.mp3; do
             if gh api "repos/$CHANNEL_REPO/contents/$file" --silent 2>/dev/null; then echo "$file: there"; else echo "::warning::$file isn't in the channel's repo yet"; fi
           done
