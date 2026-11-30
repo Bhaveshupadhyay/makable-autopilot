@@ -10,7 +10,7 @@
 #   CHANNEL_REPO               the channel's private repo, owner/name
 #   PUBLISH_AT, TIMEZONE       when YouTube makes the video public: 20:00, Asia/Kolkata by default
 #   BUDGET                     dollars a day for images and animation: 5 by default
-#   PAUSED                     true: do nothing (a kill switch)
+#   PAUSED                     true: do nothing (a kill switch), except a run with upload off
 #   GOOGLE_CLOUD_PROJECT, GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT   Google Cloud, for the images (Nano
 #                              Banana on Vertex), signed in with Workload Identity Federation, with no key file
 #   MAKABLE_SHORTS_REF         the plugin's branch or tag: main by default
@@ -48,7 +48,7 @@ concurrency:
 
 jobs:
   short:
-    if: vars.PAUSED != 'true'
+    if: vars.PAUSED != 'true' || inputs.upload == false  # a test, which uploads nothing, runs even when paused
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
