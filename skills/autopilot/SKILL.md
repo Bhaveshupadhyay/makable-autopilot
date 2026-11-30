@@ -13,6 +13,11 @@ You're running alone, in GitHub Actions. Nobody will answer a question, so never
 why. Your job ends with a **verdict** saying whether today's video gets posted. The workflow uploads it after you
 finish, and only if your verdict says so. A video that isn't good enough is never posted. Skipping a day is fine.
 
+Run every command in the foreground and wait for it, however long it takes (`animate` can take 30 minutes or more:
+give it a timeout of 3600000 ms). Where make-animation says to run something in the background, don't: the session
+ends when you stop, and takes the command with it. If a command times out or fails part-way, run it again: it keeps
+what it has made. Only the commands you're allowed work here: don't call an API yourself.
+
 The working directory is the channel's repo:
 
 ```
