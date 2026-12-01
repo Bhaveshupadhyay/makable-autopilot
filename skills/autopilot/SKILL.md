@@ -85,7 +85,7 @@ animates). Its steps are the same, with these differences:
 
 - **The story is given.** Don't look for a topic: today's version of the script is the narration. Split it into
   shots at its natural pauses, as make-animation's storyboard step says for a devotional Short, and check it with
-  `check-script`. Name the run `.makable-shorts/runs/<today>-<slug>`.
+  `check-script`, with `format` and `hook_scenes` set as `channel.md` says. Name the run `.makable-shorts/runs/<today>-<slug>`.
 - **The title and description** are the script's `title` and `description`, word for word. make-animation says to
   name the source in the description: on this channel, don't. The description is hashtags only.
 - **The characters.** A character already in `cast/` keeps its name, so `cast` uses its kept sheet. For a new one,
@@ -106,13 +106,16 @@ video (`makable-shorts frames RUN final --every 2`). It passes only if all of th
 - **No AI mistakes:** no stray floating objects (balls, leaves, bubbles, blobs), no faces on objects, no melted or
   extra hands, nothing appearing from nowhere.
 - **The sun and the moon** look like themselves: one sun in the frame, bright and golden, with no craters or markings.
-- **No close-ups** (where `channel.md` says so): look at every still and every clip's last frame. No face fills the frame,
-  and nobody is cut to head and shoulders.
+- **No close-ups** (where `channel.md` says so): look at every still, and at each clip's frames all the way through, not only
+  its ends. No face fills the frame, and nobody is cut to head and shoulders. Nothing covers the main character's face.
 - **The first 10 seconds**, as `channel.md` says: the hook is 13 words at most, and its last scene ends by 6 s in
   `metadata.json`. At least 5 scenes start before 10 s, and none of those lasts over 2.5 s. Frame 1 is mid-action. Look at
   `makable-shorts frames RUN final --at 0 1 2 3 4 5 6 7 8 9`: something visible changes in each from the one before, and
   the hook doesn't show its answer. Check the lines' lengths after `speak`, before animating: a line that's too long is
   split or shortened then, for nothing.
+- **From 10 to 25 s**, as `channel.md` says: no scene that starts before 25 s lasts over 3.5 s, and the frames every 2 s show
+  something happening in each. The first 15 s have at least three clearly different places or colours of light: check it
+  on the stills sheet, before animating.
 - **In time:** each line's `start` and `end` in `metadata.json` leave it at most about 4 words a second, and its words
   go with its shot.
 - **Respect:** nothing graphic or gory (show a wound or a death with light, a cut-away or a reaction, never
