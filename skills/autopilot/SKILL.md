@@ -121,7 +121,8 @@ video (`makable-shorts frames RUN final --every 2`). It passes only if all of th
 - **Respect:** nothing graphic or gory (show a wound or a death with light, a cut-away or a reaction, never
   blood), no deity shown mocked, undressed or in a pose devotees would find wrong.
 - **The sound:** the narration says the script word for word (compare `narration/` with the script), and the
-  music is the channel's track.
+  music is the channel's track. At most one `shimmer` in the script's sounds, where a god or a
+  boon's light appears on screen, as `channel.md` says.
 - **The video:** 45 to 75 seconds long, shot 1's first frame shows the premise, and `metadata.json` has the title
   and the description, exactly as the script gives them. The description is hashtags only: no source, no sentence.
 
