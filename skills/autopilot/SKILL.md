@@ -74,6 +74,7 @@ makes it), with:
 - **The hook, the second beat, the pacing, the length and the ending** changed where a lesson says so. Use the
   hook its tags name, unless the lessons clearly say another kind does better: then use that one, and say so.
 - **Every line a full, meaningful sentence**, in the channel's language, as `channel.md` says.
+- **The opening as `channel.md` says**, even where a lesson suggests more: a hook of 13 words at most, then the stakes.
 - At the end, a short **What changed** list: each change and the lesson behind it. If nothing changed, say why.
 
 ## 4. Make the video
@@ -105,6 +106,13 @@ video (`makable-shorts frames RUN final --every 2`). It passes only if all of th
 - **No AI mistakes:** no stray floating objects (balls, leaves, bubbles, blobs), no faces on objects, no melted or
   extra hands, nothing appearing from nowhere.
 - **The sun and the moon** look like themselves: one sun in the frame, bright and golden, with no craters or markings.
+- **No close-ups** (where `channel.md` says so): look at every still and every clip's last frame. No face fills the frame,
+  and nobody is cut to head and shoulders.
+- **The first 10 seconds**, as `channel.md` says: the hook is 13 words at most, and its last scene ends by 6 s in
+  `metadata.json`. At least 5 scenes start before 10 s, and none of those lasts over 2.5 s. Frame 1 is mid-action. Look at
+  `makable-shorts frames RUN final --at 0 1 2 3 4 5 6 7 8 9`: something visible changes in each from the one before, and
+  the hook doesn't show its answer. Check the lines' lengths after `speak`, before animating: a line that's too long is
+  split or shortened then, for nothing.
 - **In time:** each line's `start` and `end` in `metadata.json` leave it at most about 4 words a second, and its words
   go with its shot.
 - **Respect:** nothing graphic or gory (show a wound or a death with light, a cut-away or a reaction, never
