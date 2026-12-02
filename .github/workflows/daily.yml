@@ -114,7 +114,7 @@ jobs:
           export SHORTS_HOME="$RUNNER_TEMP/shorts-home"
           echo "SHORTS_HOME=$SHORTS_HOME" >> "$GITHUB_ENV"
           makable-shorts me --music music.mp3 --narrator gemini --gemini-voice hi-in-tutor-11 \
-            --image-model gemini-nano-banana-2.1 --animator h3
+            --image-model gemini-nano-banana-2.1 --animator omni
           for sheet in cast/*.png; do
             [ -e "$sheet" ] && makable-shorts me --character "$(basename "$sheet" .png)=$sheet"
           done
