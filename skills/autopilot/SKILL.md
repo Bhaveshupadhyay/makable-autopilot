@@ -1,7 +1,7 @@
 ---
 name: autopilot
 description: The unattended daily run of a Shorts channel. It learns from the channel's numbers, takes the next script from the channel's bank, improves it with the lessons, makes the animated Short with make-animation, checks it, and decides whether it gets uploaded. Nobody approves anything. Use only when the daily workflow asks for it ("Run the autopilot skill").
-argument-hint: "[--budget DOLLARS]"
+argument-hint: "[--budget DOLLARS] [--script ID]"
 allowed-tools: Read, Write, Edit, Glob, Grep, Skill, WebSearch, WebFetch, Bash(makable-shorts *), Bash(ffprobe *), Bash(ls *), Bash(python3 .autopilot/bin/bank *)
 ---
 
@@ -61,6 +61,8 @@ is clear.
 python3 .autopilot/bin/bank next
 ```
 
+With `--script ID` in the request, take that script instead, out of turn: `python3 .autopilot/bin/bank next --id ID`.
+
 It prints the script it claimed, as JSON: its `id`, `file` and `tags`. If the bank is used up, write the verdict
 (step 6) with `upload: false` and the reason "the bank is used up", and stop.
 
@@ -74,6 +76,8 @@ makes it), with:
 - **The hook, the second beat, the pacing, the length and the ending** changed where a lesson says so. Use the
   hook its tags name, unless the lessons clearly say another kind does better: then use that one, and say so.
 - **Every line a full, meaningful sentence**, in the channel's language, as `channel.md` says.
+- **Its length.** A script whose front matter gives `max_seconds` is written for that length: keep it whole, and don't cut
+  it to a minute.
 - **The opening as `channel.md` says**, even where a lesson suggests more: a hook of 13 words at most, then the stakes.
 - At the end, a short **What changed** list: each change and the lesson behind it. If nothing changed, say why.
 
@@ -86,6 +90,8 @@ animates). Its steps are the same, with these differences:
 - **The story is given.** Don't look for a topic: today's version of the script is the narration. Split it into
   shots at its natural pauses, as make-animation's storyboard step says for a devotional Short, and check it with
   `check-script`, with `format` and `hook_scenes` set as `channel.md` says. Name the run `.makable-shorts/runs/<today>-<slug>`.
+- **A longer script** (`max_seconds` in its front matter): from 25 s on, a shot every 3 to 5 s, so it has more shots
+  than `check-script`'s 17 to 25. That one warning is expected; fix every other.
 - **The title and description** are the script's `title` and `description`, word for word. make-animation says to
   name the source in the description: on this channel, don't. The description is hashtags only.
 - **The characters.** A character already in `cast/` keeps its name, so `cast` uses its kept sheet. For a new one,
@@ -124,7 +130,7 @@ video (`makable-shorts frames RUN final --every 2`). It passes only if all of th
   blood), no deity shown mocked, undressed or in a pose devotees would find wrong.
 - **The sound:** the narration says the script word for word (compare `narration/` with the script), and the
   music is the channel's track.
-- **The video:** 45 to 75 seconds long, shot 1's first frame shows the premise, and `metadata.json` has the title
+- **The video:** 45 to 75 seconds long (or up to the script's `max_seconds`, when it gives one, and never over it), shot 1's first frame shows the premise, and `metadata.json` has the title
   and the description, exactly as the script gives them. The description is hashtags only: no source, no sentence.
 
 A shot that fails: redo it, up to 3 times, with the fixes make-animation's references give (a simpler camera move,
