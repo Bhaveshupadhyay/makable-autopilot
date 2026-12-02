@@ -69,3 +69,13 @@ def test_abandon_gives_back_what_a_dead_run_claimed(channel: Path) -> None:
     (script,) = bank.abandon(channel, "the run failed before its verdict")
     assert script["id"] == 2 and script["status"] == "unused" and script["attempts"] == 1
     assert bank.abandon(channel, "again") == []
+
+
+def test_next_with_an_id_takes_that_script_out_of_turn(channel: Path) -> None:
+    assert bank.claim(channel, 3)["id"] == 3
+    assert bank.claim(channel)["id"] == 3  # left in progress, so taken again first
+
+
+def test_next_with_the_id_of_a_used_script_stops(channel: Path) -> None:
+    with pytest.raises(SystemExit):
+        bank.claim(channel, 1)

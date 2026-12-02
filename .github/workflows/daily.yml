@@ -9,7 +9,8 @@
 # Repository variables (Settings, Secrets and variables, Actions):
 #   CHANNEL_REPO               the channel's private repo, owner/name
 #   PUBLISH_AT, TIMEZONE       when YouTube makes the video public, the day after the run: 20:00, Asia/Kolkata by default
-#   BUDGET                     dollars a day for images and animation: 5 by default
+#   BUDGET                     dollars a day for images and animation: 5 by default (a run started by hand can
+#                              be given its own, and a script to make out of turn)
 #   PAUSED                     true: do nothing (a kill switch), except a run with upload off
 #   GOOGLE_CLOUD_PROJECT, GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT   Google Cloud, for the images (Nano
 #                              Banana on Vertex), signed in with Workload Identity Federation, with no key file
@@ -37,6 +38,14 @@ on:
         description: "Upload the video if it passes"
         type: boolean
         default: true
+      script:
+        description: "Make this script from the bank (its id), not the next in turn: 0 for the next"
+        type: number
+        default: 0
+      budget:
+        description: "Dollars for this run only: 0 for the BUDGET variable"
+        type: number
+        default: 0
 
 permissions:
   contents: read
@@ -139,7 +148,9 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}  # read-only here, and needs no Claude GitHub App
-          prompt: Run the autopilot skill. --budget ${{ vars.BUDGET || '5' }}
+          prompt: >-
+            Run the autopilot skill.
+            --budget ${{ inputs.budget > 0 && inputs.budget || vars.BUDGET || '5' }}${{ inputs.script > 0 && format(' --script {0}', inputs.script) || '' }}
           show_full_output: false  # a public repo's logs are public
           claude_args: >-
             --model claude-opus-5-5
