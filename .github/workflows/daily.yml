@@ -227,21 +227,6 @@ jobs:
             [ -e "cast/$name" ] || { mkdir -p cast; cp "$sheet" "cast/$name"; }
           done
 
-      - name: Back the whole run up to Google Drive
-        if: always() && steps.verdict.outputs.run != '' && env.HAS_RCLONE_CONF == 'true'
-        continue-on-error: true  # a backup that fails never fails the day's video
-        env:
-          RUN: ${{ steps.verdict.outputs.run }}
-          NAME: ${{ steps.verdict.outputs.name }}
-          RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
-        run: |
-          [ -d "$RUN" ] || exit 0
-          sudo apt-get install -y -qq rclone > /dev/null
-          conf="$RUNNER_TEMP/rclone.conf"
-          printf '%s\n' "$RCLONE_CONF" > "$conf"
-          rclone --config "$conf" copy "$RUN" "gdrive:makable-shorts/autopilot/$NAME" --transfers 8 --stats-one-line --stats 60s
-          rm -f "$conf"
-
       - name: Keep the video and stills in R2
         if: always() && steps.verdict.outputs.run != '' && env.R2_BUCKET != ''
         env:
@@ -287,6 +272,32 @@ jobs:
           git commit -qm "Daily run $(date -u +%F): $(python3 .autopilot/bin/bank status)"
           for _ in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; git rebase --abort 2>/dev/null || true; sleep 5; done
           exit 1
+
+      - name: Back the whole run up to Google Drive
+        # After the commit, and capped, so a slow backup can never cost the day's commit
+        if: always() && steps.verdict.outputs.run != '' && env.HAS_RCLONE_CONF == 'true'
+        continue-on-error: true  # a backup that fails never fails the day's video
+        timeout-minutes: 30
+        env:
+          RUN: ${{ steps.verdict.outputs.run }}
+          NAME: ${{ steps.verdict.outputs.name }}
+          ATTEMPT: ${{ github.run_attempt }}
+          RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
+        run: |
+          [ -d "$RUN" ] || exit 0
+          # Only a run folder: never somewhere that could hold this job's sign-ins
+          runs="$(realpath .makable-shorts/runs)"
+          case "$(realpath "$RUN")/" in
+            "$runs"/?*/) ;;
+            *) echo "::warning::Not backed up: $RUN isn't inside .makable-shorts/runs"; exit 0 ;;
+          esac
+          dest="gdrive:makable-shorts/autopilot/$NAME"
+          [ "$ATTEMPT" = "1" ] || dest="$dest-attempt-$ATTEMPT"  # a re-run keeps the first one's files apart
+          sudo apt-get install -y -qq rclone > /dev/null
+          conf="$RUNNER_TEMP/rclone.conf"
+          trap 'rm -f "$conf"' EXIT
+          printf '%s\n' "$RCLONE_CONF" > "$conf"
+          rclone --config "$conf" copy "$RUN" "$dest" --transfers 8 --stats-one-line --stats 60s --max-duration 25m
 
       - name: Tell you how it went
         if: always() && env.NTFY_TOPIC != ''
