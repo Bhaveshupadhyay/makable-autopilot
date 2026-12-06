@@ -25,6 +25,9 @@
 #   NTFY_TOPIC                 (optional) an ntfy.sh topic to tell you how each day went: keep it unguessable
 #   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET   (optional) Cloudflare R2, to keep each
 #                              day's video and stills: without them they're kept as the run's artifact for 14 days
+#   RCLONE_CONF                (optional) an rclone.conf with a Google Drive remote named gdrive: the whole run
+#                              folder (stills, characters, shots, narration, scripts and both final videos) is
+#                              backed up to gdrive:makable-shorts/autopilot/<run>
 #
 # The repo is public, so its logs are too: Claude's conversation isn't shown in them, and what Claude writes goes
 # to the channel's private repo.
@@ -68,6 +71,7 @@ jobs:
       YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
       MAKABLE_SHORTS_REF: ${{ vars.MAKABLE_SHORTS_REF || 'main' }}
       R2_BUCKET: ${{ secrets.R2_BUCKET }}  # here, so steps can ask whether it's set
+      HAS_RCLONE_CONF: ${{ secrets.RCLONE_CONF != '' }}
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
       VERDICT: .makable-shorts/autopilot.json
     steps:
@@ -279,6 +283,32 @@ jobs:
           git commit -qm "Daily run $(date -u +%F): $(python3 .autopilot/bin/bank status)"
           for _ in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; git rebase --abort 2>/dev/null || true; sleep 5; done
           exit 1
+
+      - name: Back the whole run up to Google Drive
+        # After the commit, and capped, so a slow backup can never cost the day's commit
+        if: always() && steps.verdict.outputs.run != '' && env.HAS_RCLONE_CONF == 'true'
+        continue-on-error: true  # a backup that fails never fails the day's video
+        timeout-minutes: 30
+        env:
+          RUN: ${{ steps.verdict.outputs.run }}
+          NAME: ${{ steps.verdict.outputs.name }}
+          ATTEMPT: ${{ github.run_attempt }}
+          RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
+        run: |
+          [ -d "$RUN" ] || exit 0
+          # Only a run folder: never somewhere that could hold this job's sign-ins
+          runs="$(realpath .makable-shorts/runs)"
+          case "$(realpath "$RUN")/" in
+            "$runs"/?*/) ;;
+            *) echo "::warning::Not backed up: $RUN isn't inside .makable-shorts/runs"; exit 0 ;;
+          esac
+          dest="gdrive:makable-shorts/autopilot/$NAME"
+          [ "$ATTEMPT" = "1" ] || dest="$dest-attempt-$ATTEMPT"  # a re-run keeps the first one's files apart
+          sudo apt-get install -y -qq rclone > /dev/null
+          conf="$RUNNER_TEMP/rclone.conf"
+          trap 'rm -f "$conf"' EXIT
+          printf '%s\n' "$RCLONE_CONF" > "$conf"
+          rclone --config "$conf" copy "$RUN" "$dest" --transfers 8 --stats-one-line --stats 60s --max-duration 25m
 
       - name: Tell you how it went
         if: always() && env.NTFY_TOPIC != ''
