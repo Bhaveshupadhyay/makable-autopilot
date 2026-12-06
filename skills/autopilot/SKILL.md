@@ -68,6 +68,8 @@ It prints the script it claimed, as JSON: its `id`, `file` and `tags`. If the ba
 
 ## 3. Improve it with the lessons
 
+A script with `verbatim: true` in its front matter is copied to `drafts/script-<id>.md` as it is, with "What changed: nothing (verbatim)". Skip the rest of this step.
+
 Read the script's file and the lessons. Write today's version to `drafts/script-<id>.md` in the run folder (step 4
 makes it), with:
 
@@ -92,6 +94,18 @@ animates). Its steps are the same, with these differences:
   `check-script`, with `format` and `hook_scenes` set as `channel.md` says. Name the run `.makable-shorts/runs/<today>-<slug>`.
 - **A longer script** (`max_seconds` in its front matter): from 25 s on, a shot every 3 to 5 s, so it has more shots
   than `check-script`'s 17 to 25. That one warning is expected; fix every other.
+- **A script with its own look** (`look` in its front matter): it overrides `channel.md` for this video only, and
+  only in what it names:
+  - `look`: the style sentence every image starts with, in place of the devotional one (for example a flat 2D
+    cartoon). The character sheets for this video are drawn in that look under new names (`<name>-<slug>`), never
+    over the channel's kept sheets in `cast/`, and nothing from them is kept in `cast/`.
+  - `captions: true`: captions on (`new --captions --captions-at bottom`), each shot's `caption` in Hinglish (the
+    Hindi words in Latin letters, as spoken).
+  - `narrator_style`: the Gemini voice's `style=` option in place of the channel's.
+  - `verbatim: true`: the script is the narration word for word. Step 3 changes nothing in it.
+  - `pace: story`: the fast-opening rules (6 or 7 scenes in 10 s, 3.5 s from 10 to 25 s, "moves like a film") don't
+    apply: cut at the narration's natural pauses, 3 to 5 s a shot, with a gentle camera move or one simple action in
+    each clip, and `check-script` without `"format": "devotional"`. Every other check in step 5 still applies.
 - **The title and description** are the script's `title` and `description`, word for word. make-animation says to
   name the source in the description: on this channel, don't. The description is hashtags only.
 - **The characters.** A character already in `cast/` keeps its name, so `cast` uses its kept sheet. For a new one,
