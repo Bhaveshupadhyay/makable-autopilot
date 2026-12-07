@@ -100,7 +100,10 @@ animates). Its steps are the same, with these differences:
     cartoon). The character sheets for this video are drawn in that look under new names (`<name>-<slug>`), never
     over the channel's kept sheets in `cast/`, and nothing from them is kept in `cast/`.
   - `captions: true`: captions on (`new --captions --captions-at bottom`), each shot's `caption` in Hinglish (the
-    Hindi words in Latin letters, as spoken).
+    Hindi words in Latin letters, as spoken). `captions: highlight` is the same, in the highlight style
+    (`--caption-style highlight`): the word being said in big yellow, the rest in small white handwriting.
+  - `music: none`: no music and no subscribe animation (`new --music "" --subscribe ""`); the owner adds music where
+    they post it.
   - `narrator_style`: the Gemini voice's `style=` option in place of the channel's.
   - `verbatim: true`: the script is the narration word for word. Step 3 changes nothing in it.
   - `pace: story`: the fast-opening rules (6 or 7 scenes in 10 s, 3.5 s from 10 to 25 s, "moves like a film") don't
@@ -143,7 +146,7 @@ video (`makable-shorts frames RUN final --every 2`). It passes only if all of th
 - **Respect:** nothing graphic or gory (show a wound or a death with light, a cut-away or a reaction, never
   blood), no deity shown mocked, undressed or in a pose devotees would find wrong.
 - **The sound:** the narration says the script word for word (compare `narration/` with the script), and the
-  music is the channel's track. At most one `shimmer` in the script's sounds, where a god or a
+  music is the channel's track (or none, with `music: none`). At most one `shimmer` in the script's sounds, where a god or a
   boon's light appears on screen, as `channel.md` says.
 - **The video:** 45 to 75 seconds long (or up to the script's `max_seconds`, when it gives one, and never over it), shot 1's first frame shows the premise, and `metadata.json` has the title
   and the description, exactly as the script gives them. The description is hashtags only: no source, no sentence.
