@@ -1,7 +1,7 @@
 ---
 name: autopilot
 description: The unattended daily run of a Shorts channel. It learns from the channel's numbers, takes the next script from the channel's bank, improves it with the lessons, makes the animated Short with make-animation, checks it, and decides whether it gets uploaded. Nobody approves anything. Use only when the daily workflow asks for it ("Run the autopilot skill").
-argument-hint: "[--budget DOLLARS]"
+argument-hint: "[--budget DOLLARS] [--script ID]"
 allowed-tools: Read, Write, Edit, Glob, Grep, Skill, WebSearch, WebFetch, Bash(makable-shorts *), Bash(ffprobe *), Bash(ls *), Bash(python3 .autopilot/bin/bank *)
 ---
 
@@ -61,10 +61,14 @@ is clear.
 python3 .autopilot/bin/bank next
 ```
 
+With `--script ID` in the request, take that script instead, out of turn: `python3 .autopilot/bin/bank next --id ID`.
+
 It prints the script it claimed, as JSON: its `id`, `file` and `tags`. If the bank is used up, write the verdict
 (step 6) with `upload: false` and the reason "the bank is used up", and stop.
 
 ## 3. Improve it with the lessons
+
+A script with `verbatim: true` in its front matter is copied to `drafts/script-<id>.md` as it is, with "What changed: nothing (verbatim)". Skip the rest of this step.
 
 Read the script's file and the lessons. Write today's version to `drafts/script-<id>.md` in the run folder (step 4
 makes it), with:
@@ -74,6 +78,8 @@ makes it), with:
 - **The hook, the second beat, the pacing, the length and the ending** changed where a lesson says so. Use the
   hook its tags name, unless the lessons clearly say another kind does better: then use that one, and say so.
 - **Every line a full, meaningful sentence**, in the channel's language, as `channel.md` says.
+- **Its length.** A script whose front matter gives `max_seconds` is written for that length: keep it whole, and don't cut
+  it to a minute.
 - **The opening as `channel.md` says**, even where a lesson suggests more: a hook of 13 words at most, then the stakes.
 - At the end, a short **What changed** list: each change and the lesson behind it. If nothing changed, say why.
 
@@ -86,6 +92,23 @@ animates). Its steps are the same, with these differences:
 - **The story is given.** Don't look for a topic: today's version of the script is the narration. Split it into
   shots at its natural pauses, as make-animation's storyboard step says for a devotional Short, and check it with
   `check-script`, with `format` and `hook_scenes` set as `channel.md` says. Name the run `.makable-shorts/runs/<today>-<slug>`.
+- **A longer script** (`max_seconds` in its front matter): from 25 s on, a shot every 3 to 5 s, so it has more shots
+  than `check-script`'s 17 to 25. That one warning is expected; fix every other.
+- **A script with its own look** (`look` in its front matter): it overrides `channel.md` for this video only, and
+  only in what it names:
+  - `look`: the style sentence every image starts with, in place of the devotional one (for example a flat 2D
+    cartoon). The character sheets for this video are drawn in that look under new names (`<name>-<slug>`), never
+    over the channel's kept sheets in `cast/`, and nothing from them is kept in `cast/`.
+  - `captions: true`: captions on (`new --captions --captions-at bottom`), each shot's `caption` in Hinglish (the
+    Hindi words in Latin letters, as spoken). `captions: highlight` is the same, in the highlight style
+    (`--caption-style highlight`): the word being said in big yellow, the rest in small white handwriting.
+  - `music: none`: no music and no subscribe animation (`new --music "" --subscribe ""`); the owner adds music where
+    they post it.
+  - `narrator_style`: the Gemini voice's `style=` option in place of the channel's.
+  - `verbatim: true`: the script is the narration word for word. Step 3 changes nothing in it.
+  - `pace: story`: the fast-opening rules (6 or 7 scenes in 10 s, 3.5 s from 10 to 25 s, "moves like a film") don't
+    apply: cut at the narration's natural pauses, 3 to 5 s a shot, with a gentle camera move or one simple action in
+    each clip, and `check-script` without `"format": "devotional"`. Every other check in step 5 still applies.
 - **The title and description** are the script's `title` and `description`, word for word. make-animation says to
   name the source in the description: on this channel, don't. The description is hashtags only.
 - **The characters.** A character already in `cast/` keeps its name, so `cast` uses its kept sheet. For a new one,
@@ -123,9 +146,9 @@ video (`makable-shorts frames RUN final --every 2`). It passes only if all of th
 - **Respect:** nothing graphic or gory (show a wound or a death with light, a cut-away or a reaction, never
   blood), no deity shown mocked, undressed or in a pose devotees would find wrong.
 - **The sound:** the narration says the script word for word (compare `narration/` with the script), and the
-  music is the channel's track. At most one `shimmer` in the script's sounds, where a god or a
+  music is the channel's track (or none, with `music: none`). At most one `shimmer` in the script's sounds, where a god or a
   boon's light appears on screen, as `channel.md` says.
-- **The video:** 45 to 75 seconds long, shot 1's first frame shows the premise, and `metadata.json` has the title
+- **The video:** 45 to 75 seconds long (or up to the script's `max_seconds`, when it gives one, and never over it), shot 1's first frame shows the premise, and `metadata.json` has the title
   and the description, exactly as the script gives them. The description is hashtags only: no source, no sentence.
 
 A shot that fails: redo it, up to 3 times, with the fixes make-animation's references give (a simpler camera move,

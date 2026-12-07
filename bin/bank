@@ -53,9 +53,18 @@ def now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
-def claim(channel: Path) -> dict | None:
-    """The next script, marked in-progress. One left in-progress (a run that died) is taken again first."""
+def claim(channel: Path, number: int | None = None) -> dict | None:
+    """The next script, marked in-progress. One left in-progress (a run that died) is taken again first.
+    Given a number, that script, whatever its turn, if it isn't used or skipped."""
     bank = load(channel)
+    if number is not None:
+        script = find(bank, number)
+        if script["status"] not in ("unused", "in-progress"):
+            sys.exit(f"bank: script {number} is {script['status']}")
+        script["status"] = "in-progress"
+        script["claimed"] = now()
+        save(channel, bank)
+        return script
     waiting = [s for s in bank["scripts"] if s["status"] == "in-progress"]
     waiting += [s for s in bank["scripts"] if s["status"] == "unused"]
     if not waiting:
@@ -134,7 +143,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="bank", description=__doc__.split("\n")[0])
     parser.add_argument("--channel", type=Path, default=Path.cwd(), help="the channel's repo (here)")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("next")
+    commands.add_parser("next").add_argument("--id", type=int, help="this script, not the next in turn")
     made = commands.add_parser("done")
     made.add_argument("id", type=int)
     made.add_argument("--run", required=True)
@@ -147,7 +156,7 @@ def main() -> None:
     commands.add_parser("tally")
     args = parser.parse_args()
     if args.command == "next":
-        script = claim(args.channel)
+        script = claim(args.channel, args.id)
         if script is None:
             sys.exit("bank: every script is used or skipped: write more")
         print(json.dumps(script, ensure_ascii=False))
